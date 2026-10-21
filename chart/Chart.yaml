@@ -1,0 +1,6 @@
+apiVersion: v2
+name: humanutility
+description: Browser-based background remover served by a small Express server
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
