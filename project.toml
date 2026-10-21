@@ -1,0 +1,12 @@
+# Cloud Native Buildpacks (kpack) build settings. No Dockerfile: the Node.js
+# buildpack runs `npm ci`, then `npm run build`, and launches `npm start`.
+[_]
+schema-version = "0.2"
+
+[[io.buildpacks.build.env]]
+name = "BP_NODE_RUN_SCRIPTS"
+value = "build"
+
+[[io.buildpacks.build.env]]
+name = "BP_NODE_VERSION"
+value = "22.*"
