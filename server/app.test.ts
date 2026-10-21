@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
 
 const staticDir = mkdtempSync(join(tmpdir(), 'humanutility-'));
+writeFileSync(join(staticDir, 'app.js'), 'console.log(1)');
 writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>humanutility</title>');
 const app = createApp(staticDir);
 
@@ -41,6 +42,14 @@ describe('server', () => {
   it.each(['post', 'put'] as const)('does not accept %s uploads', async (method) => {
     const res = await request(app)[method]('/').attach('file', Buffer.from('x'), 'a.png');
     expect(res.status).toBe(404);
+  });
+
+  it('revalidates the page but lets assets be cached', async () => {
+    const page = await request(app).get('/');
+    expect(page.headers['cache-control']).toBe('no-cache');
+    const asset = await request(app).get('/app.js');
+    expect(asset.status).toBe(200);
+    expect(asset.headers['cache-control']).toBe('public, max-age=3600');
   });
 
   it('returns 404 for unknown files', async () => {
