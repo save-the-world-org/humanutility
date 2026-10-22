@@ -59,3 +59,16 @@ describe('style.css palette', () => {
     expect(rules).toMatch(/button:disabled\s*\{[^}]*var\(--surface-raised\)/);
   });
 });
+
+describe('style.css result view (checkerboard and borders)', () => {
+  it('draws the checkerboard from two distinct neutral tokens', () => {
+    expect(rules).toMatch(/\.checker\s*\{[^}]*conic-gradient\(var\(--checker-dark\)[^}]*var\(--checker-light\)/);
+    expect(tokens['checker-light']).not.toBe(tokens['checker-dark']);
+    expect(contrast(tokens['checker-light'], tokens['checker-dark'])).toBeGreaterThan(1.3);
+  });
+
+  it('keeps image borders on the border token so they stay visible on the dark surface', () => {
+    expect(rules).toMatch(/figure img\s*\{[^}]*border:\s*1px solid var\(--border\)/);
+    expect(contrast(tokens.border, tokens.surface)).toBeGreaterThan(2);
+  });
+});

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<coverage generated="1792584378426" clover="3.2.0">
-  <project timestamp="1792584378426" name="All files">
-    <metrics statements="144" coveredstatements="140" conditionals="61" coveredconditionals="53" methods="27" coveredmethods="26" elements="232" coveredelements="219" complexity="0" loc="144" ncloc="144" packages="2" files="5" classes="5"/>
+<coverage generated="1792671894576" clover="3.2.0">
+  <project timestamp="1792671894576" name="All files">
+    <metrics statements="140" coveredstatements="140" conditionals="59" coveredconditionals="53" methods="26" coveredmethods="26" elements="225" coveredelements="219" complexity="0" loc="140" ncloc="140" packages="2" files="5" classes="5"/>
     <package name="server">
-      <metrics statements="16" coveredstatements="12" conditionals="4" coveredconditionals="2" methods="5" coveredmethods="4"/>
+      <metrics statements="12" coveredstatements="12" conditionals="2" coveredconditionals="2" methods="4" coveredmethods="4"/>
       <file name="app.ts" path="/work/server/app.ts">
         <metrics statements="12" coveredstatements="12" conditionals="2" coveredconditionals="2" methods="4" coveredmethods="4"/>
         <line num="5" count="1" type="stmt"/>
@@ -18,13 +18,6 @@
         <line num="41" count="1" type="stmt"/>
         <line num="47" count="5" type="cond" truecount="2" falsecount="0"/>
         <line num="52" count="1" type="stmt"/>
-      </file>
-      <file name="index.ts" path="/work/server/index.ts">
-        <metrics statements="4" coveredstatements="0" conditionals="2" coveredconditionals="0" methods="1" coveredmethods="0"/>
-        <line num="4" count="0" type="stmt"/>
-        <line num="5" count="0" type="cond" truecount="0" falsecount="2"/>
-        <line num="7" count="0" type="stmt"/>
-        <line num="8" count="0" type="stmt"/>
       </file>
     </package>
     <package name="src">
@@ -153,6 +146,9 @@
         <line num="174" count="1" type="stmt"/>
         <line num="175" count="1" type="cond" truecount="1" falsecount="1"/>
         <line num="178" count="14" type="stmt"/>
+      </file>
+      <file name="style.css" path="/work/src/style.css">
+        <metrics statements="0" coveredstatements="0" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
       </file>
       <file name="validation.ts" path="/work/src/validation.ts">
         <metrics statements="9" coveredstatements="9" conditionals="6" coveredconditionals="6" methods="1" coveredmethods="1"/>
