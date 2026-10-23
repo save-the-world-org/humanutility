@@ -15,6 +15,7 @@ interface Fake {
 const html = readFileSync('index.html', 'utf8');
 let putData: Uint8ClampedArray | undefined;
 let draws: { source?: Blob; args: number[]; canvas: { width: number; height: number } }[] = [];
+let fills: { style: string; args: number[]; canvas: { width: number; height: number } }[] = [];
 let resultSize: { width: number; height: number } | undefined;
 let encodeFails = false;
 let decodeFails = false;
@@ -42,6 +43,7 @@ beforeEach(async () => {
   removeBackground.mockReset();
   putData = undefined;
   draws = [];
+  fills = [];
   resultSize = undefined;
   encodeFails = false;
   decodeFails = false;
@@ -67,6 +69,10 @@ beforeEach(async () => {
     let drawn: Fake | undefined;
     const canvas = { width: this.width, height: this.height };
     return {
+      fillStyle: '',
+      fillRect(...args: number[]) {
+        fills.push({ style: this.fillStyle, args, canvas });
+      },
       drawImage: (bmp: Fake & { source?: Blob }, ...args: number[]) => {
         drawn = bmp;
         draws.push({ source: bmp.source, args, canvas });
@@ -333,5 +339,179 @@ describe('make square', () => {
     expect($('square-figure').hidden).toBe(true);
     expect($('square').hasAttribute('disabled')).toBe(false);
     expect($('download').hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('background colour and image', () => {
+  const swatch = (slug: string) => document.querySelector<HTMLButtonElement>(`.swatch[data-slug="${slug}"]`)!;
+  const clicked: HTMLAnchorElement[] = [];
+  function captureDownloads() {
+    clicked.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+  }
+  async function pickBackground(file: File) {
+    const input = $<HTMLInputElement>('bg-file');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await tick();
+  }
+
+  it('offers a None swatch and the design palette, disabled until an image is loaded', async () => {
+    const slugs = [...document.querySelectorAll<HTMLButtonElement>('.swatch')].map((b) => b.dataset.slug);
+    expect(slugs[0]).toBe('none');
+    expect(slugs).toEqual(expect.arrayContaining(['midnight', 'snow', 'coral', 'ocean']));
+    expect(swatch('ocean').getAttribute('aria-label')).toBe('Ocean');
+    expect(swatch('ocean').style.backgroundColor).toBe('rgb(14, 165, 233)');
+    expect($<HTMLFieldSetElement>('background').disabled).toBe(true);
+    await pick(fileOf('a.png', 'image/png', 1000));
+    expect($<HTMLFieldSetElement>('background').disabled).toBe(false);
+    expect(swatch('none').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('previews the cut-out over the chosen colour at its original size and downloads it with the colour in the name', async () => {
+    removeBackground.mockResolvedValue(cutoutWithAlpha([0, 255]));
+    await pick(fileOf('holiday photo.jpg', 'image/jpeg', 1000, { width: 2, height: 1 }));
+    $('remove').click();
+    await vi.waitFor(() => expect($('result-figure').hidden).toBe(false));
+    const resultUrl = $<HTMLImageElement>('result').getAttribute('src');
+    swatch('ocean').click();
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    expect(swatch('ocean').getAttribute('aria-pressed')).toBe('true');
+    expect(swatch('none').getAttribute('aria-pressed')).toBe('false');
+    expect(fills.at(-1)).toEqual({ style: '#0ea5e9', args: [0, 0, 2, 1], canvas: { width: 2, height: 1 } });
+    const draw = draws.at(-1)!;
+    expect(draw.canvas).toEqual({ width: 2, height: 1 });
+    expect(draw.args).toEqual([0, 0, 2, 1]);
+    const created = vi.mocked(URL.createObjectURL).mock;
+    expect(draw.source).toBe(created.calls[created.results.findIndex((r) => r.value === resultUrl)][0]);
+    expect($('composite-caption').textContent).toBe('With background · 2 × 1 · Ocean');
+    captureDownloads();
+    $('download').click();
+    expect(clicked).toHaveLength(1);
+    expect(clicked[0].download).toBe('holiday photo-bg-ocean.png');
+    expect(clicked[0].getAttribute('href')).toBe($<HTMLImageElement>('composite').getAttribute('src'));
+  });
+
+  it('enables Download for a background on the original image, and None restores the previous behaviour', async () => {
+    await pick(fileOf('a.png', 'image/png', 1000));
+    swatch('coral').click();
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    expect($('download').hasAttribute('disabled')).toBe(false);
+    const compositeUrl = $<HTMLImageElement>('composite').getAttribute('src');
+    swatch('none').click();
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(true));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(compositeUrl);
+    expect($('download').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('re-composites the square, and names the download after both', async () => {
+    await pick(fileOf('wide logo.png', 'image/png', 1000, { width: 400, height: 100 }));
+    swatch('snow').click();
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    $('square').click();
+    await vi.waitFor(() => expect($('composite-caption').textContent).toContain('400 × 400'));
+    expect(fills.at(-1)).toMatchObject({ style: '#f8fafc', canvas: { width: 400, height: 400 } });
+    captureDownloads();
+    $('download').click();
+    expect(clicked[0].download).toBe('wide logo-square-bg-snow.png');
+  });
+
+  it('draws an uploaded background image scaled to cover the canvas, under the subject', async () => {
+    await pick(fileOf('logo.png', 'image/png', 1000, { width: 200, height: 200 }));
+    const bg = fileOf('beach.jpg', 'image/jpeg', 1000, { width: 400, height: 100 });
+    await pickBackground(bg);
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    const onCanvas = draws.filter((d) => d.canvas.width === 200 && d.canvas.height === 200);
+    expect(onCanvas.at(-2)).toMatchObject({ source: bg, args: [-300, 0, 800, 200] });
+    expect(onCanvas.at(-1)!.args).toEqual([0, 0, 200, 200]);
+    expect($('composite-caption').textContent).toBe('With background · 200 × 200 · your image');
+    expect(swatch('none').getAttribute('aria-pressed')).toBe('false');
+    captureDownloads();
+    $('download').click();
+    expect(clicked[0].download).toBe('logo-bg-image.png');
+  });
+
+  it('validates the background image like any upload', async () => {
+    await pick(fileOf('a.png', 'image/png', 1000));
+    await pickBackground(fileOf('bg.gif', 'image/gif', 1000));
+    expect($('message').textContent).toMatch(/not supported/);
+    expect($('composite-figure').hidden).toBe(true);
+  });
+
+  it('Start over clears the background and its preview', async () => {
+    await pick(fileOf('a.png', 'image/png', 1000));
+    swatch('mint').click();
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    const url = $<HTMLImageElement>('composite').getAttribute('src');
+    $('reset').click();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(url);
+    expect($('composite-figure').hidden).toBe(true);
+    expect(swatch('mint').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('marketing pack', () => {
+  async function readZipNames(blob: Blob): Promise<string[]> {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const v = new DataView(buf.buffer);
+    const end = buf.length - 22;
+    let p = v.getUint32(end + 16, true);
+    const names = [];
+    for (let i = 0; i < v.getUint16(end + 10, true); i++) {
+      const len = v.getUint16(p + 28, true);
+      names.push(new TextDecoder().decode(buf.subarray(p + 46, p + 46 + len)));
+      p += 46 + len;
+    }
+    return names;
+  }
+
+  it('downloads one ZIP with a PNG per preset, the logo centred in each safe area', async () => {
+    const { PACK_PRESETS, containIn } = await import('./image');
+    removeBackground.mockResolvedValue(cutoutWithAlpha([0, 255]));
+    await pick(fileOf('brand.png', 'image/png', 1000, { width: 400, height: 100 }));
+    expect($('pack').hasAttribute('disabled')).toBe(false);
+    $('remove').click();
+    await vi.waitFor(() => expect($('result-figure').hidden).toBe(false));
+    document.querySelector<HTMLButtonElement>('.swatch[data-slug="midnight"]')!.click();
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+    draws = [];
+    fills = [];
+    $('pack').click();
+    await vi.waitFor(() => expect(clicked).toHaveLength(1));
+    expect(clicked[0].download).toBe('brand-marketing-pack.zip');
+    const created = vi.mocked(URL.createObjectURL).mock;
+    const zipBlob = created.calls[created.results.findIndex((r) => r.value === clicked[0].getAttribute('href'))][0] as Blob;
+    expect(zipBlob.type).toBe('application/zip');
+    expect(await readZipNames(zipBlob)).toEqual(PACK_PRESETS.map((p) => `brand-${p.name}-${p.width}x${p.height}.png`));
+    for (const p of PACK_PRESETS) {
+      const canvas = { width: p.width, height: p.height };
+      expect(fills).toContainEqual({ style: '#0f172a', args: [0, 0, p.width, p.height], canvas });
+      const r = containIn({ width: 400, height: 100 }, p);
+      expect(draws).toContainEqual(expect.objectContaining({ args: [r.x, r.y, r.width, r.height], canvas }));
+    }
+    expect($('status').textContent).toMatch(/marketing pack ready/i);
+  });
+
+  it('uses the first palette colour when no background is chosen', async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await pick(fileOf('a.png', 'image/png', 1000));
+    $('pack').click();
+    await vi.waitFor(() => expect($('status').textContent).toMatch(/ready/));
+    expect(new Set(fills.map((f) => f.style))).toEqual(new Set(['#0f172a']));
+  });
+
+  it('fails visibly when a pack image cannot be encoded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await pick(fileOf('a.png', 'image/png', 1000));
+    encodeFails = true;
+    $('pack').click();
+    await vi.waitFor(() => expect($('message').textContent).toMatch(/could not make the marketing pack/i));
+    expect($('pack').hasAttribute('disabled')).toBe(false);
   });
 });
