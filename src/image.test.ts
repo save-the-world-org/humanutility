@@ -148,6 +148,9 @@ describe('packFileName', () => {
   it.each([
     ['holiday photo.jpg', { name: 'youtube-banner', width: 2560, height: 1440 }, 'holiday photo-youtube-banner-2560x1440.png'],
     ['', { name: 'social-square', width: 1080, height: 1080 }, 'image-social-square-1080x1080.png'],
+    ['../../evil.png', { name: 'social-square', width: 1080, height: 1080 }, '.._.._evil-social-square-1080x1080.png'],
+    ['..\\..\\C:evil.png', { name: 'social-square', width: 1080, height: 1080 }, '.._.._C_evil-social-square-1080x1080.png'],
+    ['a\nb.png', { name: 'social-square', width: 1080, height: 1080 }, 'a_b-social-square-1080x1080.png'],
   ])('%s -> %s', (input, preset, want) => {
     expect(packFileName(input, preset)).toBe(want);
   });

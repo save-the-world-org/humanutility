@@ -107,7 +107,12 @@ export function containIn(logo: Size, preset: Preset): Rect {
   return { x: Math.floor((preset.width - width) / 2), y: Math.floor((preset.height - height) / 2), width, height };
 }
 
-/** "holiday photo.jpg" + youtube-banner -> "holiday photo-youtube-banner-2560x1440.png" */
+/**
+ * "holiday photo.jpg" + youtube-banner -> "holiday photo-youtube-banner-2560x1440.png".
+ * Path separators and control characters become "_" so every ZIP entry
+ * extracts flat, never into another folder ("zip slip").
+ */
 export function packFileName(originalName: string, preset: Pick<Preset, 'name' | 'width' | 'height'>): string {
-  return downloadName(originalName, `${preset.name}-${preset.width}x${preset.height}`);
+  const flat = originalName.replace(/[\\/:\u0000-\u001f\u007f]/g, '_');
+  return downloadName(flat, `${preset.name}-${preset.width}x${preset.height}`);
 }
