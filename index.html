@@ -4,12 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <title>humanutility · background remover</title>
+    <title>humanutility · background remover and square maker</title>
   </head>
   <body>
     <header>
       <img src="/logo.svg" alt="humanutility" width="72" height="72" />
-      <h1>Background remover</h1>
+      <h1>Background remover &amp; square maker</h1>
     </header>
     <main>
       <label id="drop" class="drop">
@@ -19,6 +19,7 @@
       <p id="message" role="alert" hidden></p>
       <div class="actions">
         <button id="remove" type="button" disabled>Remove background</button>
+        <button id="square" type="button" disabled>Make square</button>
         <button id="download" type="button" disabled>Download PNG</button>
         <button id="reset" type="button" disabled>Start over</button>
       </div>
@@ -31,6 +32,10 @@
         <figure id="result-figure" hidden>
           <img id="result" alt="Image with background removed" class="checker" />
           <figcaption id="result-caption">Result</figcaption>
+        </figure>
+        <figure id="square-figure" hidden>
+          <img id="square-preview" alt="Image centered on a transparent square" class="checker" />
+          <figcaption id="square-caption">Square</figcaption>
         </figure>
       </div>
       <p class="note">Your image is processed in this browser and is never uploaded.</p>

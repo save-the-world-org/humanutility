@@ -23,8 +23,23 @@ export function applyAlpha(original: Uint8ClampedArray, mask: Uint8ClampedArray)
   return out;
 }
 
-/** "holiday photo.jpg" -> "holiday photo-no-bg.png" */
-export function downloadName(originalName: string): string {
+/** "holiday photo.jpg" -> "holiday photo-no-bg.png"; with suffix "square" -> "holiday photo-square.png" */
+export function downloadName(originalName: string, suffix = 'no-bg'): string {
   const base = originalName.replace(/\.[^./\\]*$/, '').trim() || 'image';
-  return `${base}-no-bg.png`;
+  return `${base}-${suffix}.png`;
+}
+
+export interface Square {
+  side: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * Returns the side of the smallest square that holds `size` unscaled, and the
+ * offset that centers it. Offsets are whole pixels so the image stays crisp.
+ */
+export function squareOf(size: Size): Square {
+  const side = Math.max(size.width, size.height);
+  return { side, x: Math.floor((side - size.width) / 2), y: Math.floor((side - size.height) / 2) };
 }
