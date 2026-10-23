@@ -21,8 +21,17 @@
         <button id="remove" type="button" disabled>Remove background</button>
         <button id="square" type="button" disabled>Make square</button>
         <button id="download" type="button" disabled>Download PNG</button>
+        <button id="pack" type="button" disabled>Download marketing pack</button>
         <button id="reset" type="button" disabled>Start over</button>
       </div>
+      <fieldset id="background" class="background" disabled>
+        <legend>Background</legend>
+        <div id="swatches" class="swatches" role="group" aria-label="Background colour"></div>
+        <label class="bg-upload">
+          Or use an image
+          <input id="bg-file" type="file" accept="image/png,image/jpeg,image/webp" />
+        </label>
+      </fieldset>
       <p id="status" aria-live="polite"></p>
       <div class="previews">
         <figure id="original-figure" hidden>
@@ -36,6 +45,10 @@
         <figure id="square-figure" hidden>
           <img id="square-preview" alt="Image centered on a transparent square" class="checker" />
           <figcaption id="square-caption">Square</figcaption>
+        </figure>
+        <figure id="composite-figure" hidden>
+          <img id="composite" alt="Image on the chosen background" />
+          <figcaption id="composite-caption">With background</figcaption>
         </figure>
       </div>
       <p class="note">Your image is processed in this browser and is never uploaded.</p>

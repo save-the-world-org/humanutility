@@ -20,6 +20,31 @@ becomes 400 × 400), so wide logos fit avatar boxes. If the background has been
 removed, the square uses the transparent result. **Download PNG** then saves
 `<name>-square.png`.
 
+## Background colour or image
+
+Under **Background**, pick a colour from the palette (Midnight, Slate, Snow,
+Sand, Coral, Sunflower, Mint, Ocean, Lavender, Forest) or choose an image (PNG,
+JPEG or WebP, up to 50 MB; it is scaled to cover the canvas). The preview shows
+the latest result (square, cut-out or original) over that background at the
+same size, and **Download PNG** saves `<name>-bg-<colour>.png`,
+`<name>-bg-image.png`, or `<name>-square-bg-<colour>.png`. Pick **None** to go
+back to a transparent PNG.
+
+## Marketing pack
+
+**Download marketing pack** saves `<name>-marketing-pack.zip` with one PNG per
+format, named `<name>-<format>-<width>x<height>.png`. The logo (the cut-out if
+the background was removed, otherwise the uploaded image) is scaled to fit,
+centred, inside each format's safe area, over the chosen background (Midnight
+if none is chosen):
+
+| Format | Size | Logo safe area |
+|---|---|---|
+| `desktop-wallpaper` | 1920 × 1080 | 960 × 540 |
+| `desktop-wallpaper-4k` | 3840 × 2160 | 1920 × 1080 |
+| `youtube-banner` | 2560 × 1440 | 1546 × 423 (visible on all devices) |
+| `social-square` | 1080 × 1080 | 720 × 720 |
+
 ## Layout
 
 - `index.html`, `src/` – Vite + TypeScript front end
