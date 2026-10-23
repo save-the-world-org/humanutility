@@ -157,7 +157,6 @@ function canvasOf(size: Size) {
   return { canvas, ctx };
 }
 
-/** Draws an image at exactly `size` and returns its RGBA pixels. */
 /** Encodes the canvas as PNG and checks the PNG decodes at exactly `size`. */
 async function toPng(canvas: HTMLCanvasElement, size: Size): Promise<Blob> {
   const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -169,6 +168,7 @@ async function toPng(canvas: HTMLCanvasElement, size: Size): Promise<Blob> {
   return png;
 }
 
+/** Draws an image at exactly `size` and returns its RGBA pixels. */
 async function pixelsAt(source: Blob, size: Size): Promise<Uint8ClampedArray> {
   const bitmap = await createImageBitmap(source);
   const { ctx } = canvasOf(size);
