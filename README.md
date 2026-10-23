@@ -12,6 +12,14 @@ Images are never uploaded: the server only serves the built page and `/healthz`.
 On first use the browser downloads the model files (tens of MB) from
 `staticimgly.com`.
 
+## Make square
+
+Click **Make square** to place the image, unscaled, in the center of a
+transparent square whose side is the image's larger dimension (a 400 × 100 logo
+becomes 400 × 400), so wide logos fit avatar boxes. If the background has been
+removed, the square uses the transparent result. **Download PNG** then saves
+`<name>-square.png`.
+
 ## Layout
 
 - `index.html`, `src/` – Vite + TypeScript front end

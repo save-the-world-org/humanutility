@@ -1,6 +1,6 @@
 import { removeBackground } from '@imgly/background-removal';
 import './style.css';
-import { applyAlpha, downloadName, sameDimensions, type Size } from './image';
+import { applyAlpha, downloadName, sameDimensions, squareOf, type Size } from './image';
 import { validateFile } from './validation';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -9,10 +9,12 @@ const drop = $<HTMLLabelElement>('drop');
 const message = $<HTMLParagraphElement>('message');
 const statusLine = $<HTMLParagraphElement>('status');
 const removeButton = $<HTMLButtonElement>('remove');
+const squareButton = $<HTMLButtonElement>('square');
 const downloadButton = $<HTMLButtonElement>('download');
 const resetButton = $<HTMLButtonElement>('reset');
 const originalImg = $<HTMLImageElement>('original');
 const resultImg = $<HTMLImageElement>('result');
+const squareImg = $<HTMLImageElement>('square-preview');
 
 interface State {
   file: File;
@@ -20,6 +22,7 @@ interface State {
   originalUrl: string;
   result?: Blob;
   resultUrl?: string;
+  square?: { side: number; url: string };
 }
 let state: State | undefined;
 let busy = false;
@@ -31,10 +34,12 @@ function showMessage(text: string) {
 
 function render() {
   removeButton.disabled = !state || busy || !!state.result;
-  downloadButton.disabled = !state?.result || busy;
+  squareButton.disabled = !state || busy || !!state.square;
+  downloadButton.disabled = !(state?.square || state?.result) || busy;
   resetButton.disabled = !state || busy;
   $('original-figure').hidden = !state;
   $('result-figure').hidden = !state?.resultUrl;
+  $('square-figure').hidden = !state?.square;
   if (state) {
     originalImg.src = state.originalUrl;
     $('original-caption').textContent = `Original · ${state.size.width} × ${state.size.height}`;
@@ -43,11 +48,21 @@ function render() {
     resultImg.src = state.resultUrl;
     $('result-caption').textContent = `Result · ${state.size.width} × ${state.size.height} · transparent PNG`;
   }
+  if (state?.square) {
+    squareImg.src = state.square.url;
+    $('square-caption').textContent = `Square · ${state.square.side} × ${state.square.side} · transparent PNG`;
+  }
+}
+
+function dropSquare() {
+  if (state?.square) URL.revokeObjectURL(state.square.url);
+  if (state) state.square = undefined;
 }
 
 function release() {
   if (state) URL.revokeObjectURL(state.originalUrl);
   if (state?.resultUrl) URL.revokeObjectURL(state.resultUrl);
+  dropSquare();
   state = undefined;
 }
 
@@ -121,6 +136,46 @@ async function cutOut(file: File, size: Size): Promise<Blob> {
   return png;
 }
 
+/**
+ * Draws the image unscaled and centered on a transparent square whose side is
+ * its larger dimension, and returns it as a PNG.
+ */
+async function makeSquare(source: Blob, size: Size): Promise<Blob> {
+  const { side, x, y } = squareOf(size);
+  const bitmap = await createImageBitmap(source);
+  const { canvas, ctx } = canvasOf({ width: side, height: side });
+  ctx.drawImage(bitmap, x, y, size.width, size.height);
+  bitmap.close();
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!png) throw new Error('could not encode PNG');
+  const out = await createImageBitmap(png);
+  const ok = sameDimensions(out, { width: side, height: side });
+  out.close();
+  if (!ok) throw new Error('square size does not match');
+  return png;
+}
+
+squareButton.addEventListener('click', async () => {
+  if (!state || busy || state.square) return;
+  const current = state;
+  busy = true;
+  showMessage('');
+  render();
+  try {
+    const png = await makeSquare(current.result ?? current.file, current.size);
+    if (state === current) {
+      current.square = { side: squareOf(current.size).side, url: URL.createObjectURL(png) };
+      statusLine.textContent = 'Square ready. Check the preview, then download.';
+    }
+  } catch (err) {
+    console.error(err);
+    showMessage('Could not make the square. The image may be too large for this browser.');
+  } finally {
+    busy = false;
+    render();
+  }
+});
+
 removeButton.addEventListener('click', async () => {
   if (!state || busy) return;
   const current = state;
@@ -133,6 +188,7 @@ removeButton.addEventListener('click', async () => {
     if (state === current) {
       current.result = result;
       current.resultUrl = URL.createObjectURL(result);
+      dropSquare(); // a square made before removal still has the background
       statusLine.textContent = 'Done. Check the preview, then download.';
     }
   } catch (err) {
@@ -146,10 +202,17 @@ removeButton.addEventListener('click', async () => {
 });
 
 downloadButton.addEventListener('click', () => {
-  if (!state?.result || !state.resultUrl) return;
+  if (!state) return;
   const a = document.createElement('a');
-  a.href = state.resultUrl;
-  a.download = downloadName(state.file.name);
+  if (state.square) {
+    a.href = state.square.url;
+    a.download = downloadName(state.file.name, 'square');
+  } else if (state.resultUrl) {
+    a.href = state.resultUrl;
+    a.download = downloadName(state.file.name);
+  } else {
+    return;
+  }
   a.click();
 });
 
