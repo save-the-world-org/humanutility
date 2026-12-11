@@ -32,11 +32,13 @@ describe('server', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
-  it('lets the in-browser model run: WASM, eval for ndarray, model CDN', async () => {
+  it('lets the in-browser model run from this origin alone', async () => {
     const csp = (await request(app).get('/')).headers['content-security-policy'];
     expect(csp).toMatch(/script-src [^;]*'wasm-unsafe-eval'/);
-    expect(csp).toMatch(/script-src [^;]*'unsafe-eval'/);
-    expect(csp).toMatch(/connect-src [^;]*https:\/\/staticimgly\.com/);
+    // The model and its runtime come from this origin: no other host, and no eval.
+    expect(csp).not.toMatch(/'unsafe-eval'/);
+    expect(csp).not.toMatch(/https?:\/\//);
+    expect(csp).toMatch(/connect-src 'self' blob: data:(;|$)/);
   });
 
   it.each(['post', 'put'] as const)('does not accept %s uploads', async (method) => {

@@ -1,4 +1,4 @@
-import { removeBackground } from '@imgly/background-removal';
+import { removeBackground, type Progress } from './segment/client';
 import './style.css';
 import {
   applyAlpha,
@@ -182,17 +182,23 @@ async function pixelsAt(source: Blob, size: Size): Promise<Uint8ClampedArray> {
  * pixels so the output always has the original's exact dimensions.
  */
 async function cutOut(file: File, size: Size): Promise<Blob> {
-  const cutout = await removeBackground(file, {
-    output: { format: 'image/png' },
-    progress: (key, current, total) => {
-      const what = key.startsWith('fetch') ? 'Downloading the model (first run only)' : 'Removing background';
-      statusLine.textContent = total > 0 ? `${what}… ${Math.round((current / total) * 100)}%` : `${what}…`;
-    },
+  const { png: cutout } = await removeBackground(file, (p) => {
+    statusLine.textContent = progressText(p);
   });
   const [original, mask] = await Promise.all([pixelsAt(file, size), pixelsAt(cutout, size)]);
   const { canvas, ctx } = canvasOf(size);
   ctx.putImageData(new ImageData(applyAlpha(original, mask), size.width, size.height), 0, 0);
   return toPng(canvas, size);
+}
+
+/** What the status line says while the model runs on this device. */
+export function progressText(p: Progress): string {
+  if (p.stage === 'model') {
+    const pct = p.total && p.loaded !== undefined ? ` ${Math.round((p.loaded / p.total) * 100)}%` : '';
+    return `Downloading the model (first run only)…${pct}`;
+  }
+  if (p.stage === 'compose' && p.fraction !== undefined) return `Removing background… ${Math.round(p.fraction * 100)}%`;
+  return 'Removing background…';
 }
 
 /**

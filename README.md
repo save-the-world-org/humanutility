@@ -6,11 +6,12 @@ Humanutility is a nice friendly app that lets you not have to google those utili
 Upload a PNG, JPEG or WebP (up to 50 MB), click **Remove background**, check the
 preview, and download a transparent PNG at the original width and height.
 
-Background removal runs entirely in the browser with
-[`@imgly/background-removal`](https://github.com/imgly/background-removal-js).
-Images are never uploaded: the server only serves the built page and `/healthz`.
-On first use the browser downloads the model files (tens of MB) from
-`staticimgly.com`.
+Background removal runs entirely in the browser: MODNet (Apache-2.0,
+[ZHKKKe/MODNet](https://github.com/ZHKKKe/MODNet)) in a Web Worker on
+onnxruntime-web. Images are never uploaded, and the page contacts no other
+host: this server serves the page, the runtime and the model
+(`/models/modnet.onnx`, about 26 MB, downloaded on first use and pinned by
+hash in `scripts/copy-model.mjs`), and `/healthz`.
 
 ## Make square
 
