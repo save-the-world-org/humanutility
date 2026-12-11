@@ -17,7 +17,7 @@ const CONTENT_SECURITY_POLICY = [
 ].join('; ');
 
 // When the pinned background-removal model is next reviewed.
-const MODEL_PIN_REVIEW_BY = Date.parse('2026-12-11T15:31:00Z');
+const MODEL_PIN_REVIEW_BY = Date.parse('2026-12-11T16:29:00Z');
 
 export function createApp(staticDir: string): Express {
   const app = express();
