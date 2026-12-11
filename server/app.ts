@@ -40,8 +40,10 @@ export function createApp(staticDir: string): Express {
       index: 'index.html',
       maxAge: '1h',
       // Hashed assets can be cached; the page itself must pick up new deploys.
+      // no-transform stops a proxy in front, such as Cloudflare's Web Analytics,
+      // injecting a third-party script into the page.
       setHeaders: (res, path) => {
-        if (path.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+        if (path.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache, no-transform');
       },
     }),
   );

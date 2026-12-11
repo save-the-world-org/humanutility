@@ -48,7 +48,7 @@ describe('server', () => {
 
   it('revalidates the page but lets assets be cached', async () => {
     const page = await request(app).get('/');
-    expect(page.headers['cache-control']).toBe('no-cache');
+    expect(page.headers['cache-control']).toBe('no-cache, no-transform');
     const asset = await request(app).get('/app.js');
     expect(asset.status).toBe(200);
     expect(asset.headers['cache-control']).toBe('public, max-age=3600');
