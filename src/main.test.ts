@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const removeBackground = vi.fn();
-vi.mock('@imgly/background-removal', () => ({ removeBackground }));
+vi.mock('./segment/client', () => ({ removeBackground }));
 
 // The browser APIs below are the environment, not the unit: jsdom has no
 // canvas or image decoding. main.ts itself runs for real.
@@ -154,7 +154,7 @@ describe('remove background', () => {
   it('previews a result that keeps original colours and original dimensions', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
-    removeBackground.mockResolvedValue(cutoutWithAlpha([0, 200]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([0, 200]), width: 2, height: 1 });
     await pick(fileOf('photo.jpg', 'image/jpeg', 1000));
     $('remove').click();
     expect($('remove').hasAttribute('disabled')).toBe(true); // busy
@@ -164,16 +164,17 @@ describe('remove background', () => {
     expect($('download').hasAttribute('disabled')).toBe(false);
     expect(removeBackground).toHaveBeenCalledOnce();
     expect(fetchSpy).not.toHaveBeenCalled(); // the app itself sends no image data anywhere
-    expect(removeBackground.mock.calls[0][1].output.format).toBe('image/png');
   });
 
   it('reports model progress in the status line', async () => {
-    removeBackground.mockImplementation(async (_f, opts) => {
-      opts.progress('fetch:model', 25, 100);
+    removeBackground.mockImplementation(async (_f, onProgress) => {
+      onProgress({ stage: 'model', loaded: 25, total: 100 });
       expect($('status').textContent).toBe('Downloading the model (first run only)… 25%');
-      opts.progress('compute:inference', 0, 0);
+      onProgress({ stage: 'segment' });
       expect($('status').textContent).toBe('Removing background…');
-      return cutoutWithAlpha([255, 255]);
+      onProgress({ stage: 'compose', fraction: 0.5 });
+      expect($('status').textContent).toBe('Removing background… 50%');
+      return { png: cutoutWithAlpha([255, 255]), width: 2, height: 1 };
     });
     await pick(fileOf('a.png', 'image/png', 1000));
     $('remove').click();
@@ -193,7 +194,7 @@ describe('remove background', () => {
 
   it('fails when the encoded PNG cannot be produced', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    removeBackground.mockResolvedValue(cutoutWithAlpha([255, 255]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([255, 255]), width: 2, height: 1 });
     encodeFails = true;
     await pick(fileOf('a.png', 'image/png', 1000));
     $('remove').click();
@@ -203,7 +204,7 @@ describe('remove background', () => {
 
   it('refuses a result whose size differs from the original', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    removeBackground.mockResolvedValue(cutoutWithAlpha([255, 255]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([255, 255]), width: 2, height: 1 });
     resultSize = { width: 1, height: 1 };
     await pick(fileOf('a.png', 'image/png', 1000));
     $('remove').click();
@@ -215,7 +216,7 @@ describe('remove background', () => {
 
 describe('download and reset', () => {
   async function withResult() {
-    removeBackground.mockResolvedValue(cutoutWithAlpha([255, 255]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([255, 255]), width: 2, height: 1 });
     await pick(fileOf('holiday photo.jpg', 'image/jpeg', 1000));
     $('remove').click();
     await vi.waitFor(() => expect($('result-figure').hidden).toBe(false));
@@ -296,7 +297,7 @@ describe('make square', () => {
 
   it('squares the background-removed result when there is one, and Start over clears it', async () => {
     const cutout = cutoutWithAlpha([0, 255]);
-    removeBackground.mockResolvedValue(cutout);
+    removeBackground.mockResolvedValue({ png: cutout, width: 2, height: 1 });
     await pick(fileOf('a.png', 'image/png', 1000));
     $('remove').click();
     await vi.waitFor(() => expect($('result-figure').hidden).toBe(false));
@@ -318,7 +319,7 @@ describe('make square', () => {
   });
 
   it('drops a square made from the original once the background is removed', async () => {
-    removeBackground.mockResolvedValue(cutoutWithAlpha([255, 255]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([255, 255]), width: 2, height: 1 });
     await pick(fileOf('a.png', 'image/png', 1000));
     $('square').click();
     await vi.waitFor(() => expect($('square-figure').hidden).toBe(false));
@@ -371,7 +372,7 @@ describe('background colour and image', () => {
   });
 
   it('previews the cut-out over the chosen colour at its original size and downloads it with the colour in the name', async () => {
-    removeBackground.mockResolvedValue(cutoutWithAlpha([0, 255]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([0, 255]), width: 2, height: 1 });
     await pick(fileOf('holiday photo.jpg', 'image/jpeg', 1000, { width: 2, height: 1 }));
     $('remove').click();
     await vi.waitFor(() => expect($('result-figure').hidden).toBe(false));
@@ -469,7 +470,7 @@ describe('marketing pack', () => {
 
   it('downloads one ZIP with a PNG per preset, the logo centred in each safe area', async () => {
     const { PACK_PRESETS, containIn } = await import('./image');
-    removeBackground.mockResolvedValue(cutoutWithAlpha([0, 255]));
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([0, 255]), width: 2, height: 1 });
     await pick(fileOf('brand.png', 'image/png', 1000, { width: 400, height: 100 }));
     expect($('pack').hasAttribute('disabled')).toBe(false);
     $('remove').click();

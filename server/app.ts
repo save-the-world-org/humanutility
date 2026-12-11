@@ -1,15 +1,12 @@
 import express, { type Express } from 'express';
 
-// The background-removal model files load from the IMG.LY CDN.
-// Images never leave the browser; nothing is uploaded to this server.
-const MODEL_CDN = 'https://staticimgly.com';
-
-// 'unsafe-eval' is needed because ndarray (used by the model pipeline)
-// compiles its accessors with new Function; the page renders no user HTML.
+// Images never leave the browser; nothing is uploaded to this server. The
+// background-removal model and its runtime are served from this origin, so the
+// page contacts no other host.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob: ${MODEL_CDN}`,
-  `connect-src 'self' blob: data: ${MODEL_CDN}`,
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "connect-src 'self' blob: data:",
   "img-src 'self' blob: data:",
   "worker-src 'self' blob:",
   "style-src 'self'",
