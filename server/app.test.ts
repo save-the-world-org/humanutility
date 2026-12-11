@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 
 const staticDir = mkdtempSync(join(tmpdir(), 'humanutility-'));
@@ -57,5 +57,39 @@ describe('server', () => {
   it('returns 404 for unknown files', async () => {
     const res = await request(app).get('/missing.js');
     expect(res.status).toBe(404);
+  });
+});
+
+// Serving must never depend on the date: the probes use /healthz, so a date
+// check would take every pod down with it.
+describe('server with the clock far ahead', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('GET /healthz returns 200', async () => {
+    const res = await request(app).get('/healthz');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok' });
+  });
+
+  it('serves the built UI at / with the security headers', async () => {
+    const res = await request(app).get('/');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('<title>humanutility</title>');
+    expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+  });
+
+  it.each(['/healthz', '/', '/app.js', '/missing.js'])('never answers 503 at %s', async (path) => {
+    const res = await request(app).get(path);
+    expect(res.status).not.toBe(503);
   });
 });
