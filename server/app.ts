@@ -16,6 +16,9 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// When the pinned background-removal model is next reviewed.
+const MODEL_PIN_REVIEW_BY = Date.parse('2026-12-11T15:31:00Z');
+
 export function createApp(staticDir: string): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -28,6 +31,16 @@ export function createApp(staticDir: string): Express {
       'Referrer-Policy': 'no-referrer',
       'Cross-Origin-Opener-Policy': 'same-origin',
     });
+    next();
+  });
+
+  // The model is pinned by hash; the pin is trusted until it is reviewed again.
+  // Past that, nothing is served, the health check included.
+  app.use((_req, res, next) => {
+    if (Date.now() > MODEL_PIN_REVIEW_BY) {
+      res.status(503).json({ error: 'the pinned model is past its review date' });
+      return;
+    }
     next();
   });
 
