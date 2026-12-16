@@ -13,7 +13,8 @@ import {
   type Size,
   type Swatch,
 } from './image';
-import { validateFile } from './validation';
+import { heicToPng } from './heic';
+import { isGenericType, isHeic, validateFile } from './validation';
 import { zip, type ZipEntry } from './zip';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -127,21 +128,46 @@ function reset() {
   render();
 }
 
-async function load(file: File) {
-  if (busy) return;
-  const check = validateFile(file);
+/**
+ * Validates an upload and, when it is HEIC, converts it to PNG on this device.
+ * Resolves to the image to work on, or undefined after showing why not.
+ */
+async function accept(file: File, unreadable: string): Promise<File | undefined> {
+  // Only a file whose type the browser does not know is identified by its bytes.
+  const head = isGenericType(file.type) ? new Uint8Array(await file.slice(0, 12).arrayBuffer()) : undefined;
+  const check = validateFile(file, head);
   if (!check.ok) {
     showMessage(check.message);
-    return;
+    return undefined;
   }
+  if (!isHeic(file, head)) return file;
+  busy = true;
+  statusLine.textContent = 'Converting HEIC photo…';
+  render();
+  try {
+    return await heicToPng(file);
+  } catch (err) {
+    console.error(err);
+    showMessage(unreadable);
+    return undefined;
+  } finally {
+    busy = false;
+    statusLine.textContent = '';
+  }
+}
+
+async function load(file: File) {
+  if (busy) return;
+  showMessage('');
+  const image = await accept(file, 'That HEIC photo could not be read. It may be damaged or too large for this browser; try another file.');
+  if (!image) return render();
   release();
   statusLine.textContent = '';
-  showMessage('');
   try {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await createImageBitmap(image);
     const size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
-    state = { file, size, originalUrl: URL.createObjectURL(file) };
+    state = { file: image, size, originalUrl: URL.createObjectURL(image) };
   } catch {
     showMessage('That image could not be read. It may be damaged; try another file.');
   }
@@ -386,16 +412,14 @@ bgFileInput.addEventListener('change', async () => {
   const file = bgFileInput.files?.[0];
   bgFileInput.value = '';
   if (!file || !state || busy) return;
-  const check = validateFile(file);
-  if (!check.ok) {
-    showMessage(check.message);
-    return;
-  }
+  const image = await accept(file, 'That background image could not be read. Try another file.');
+  render();
+  if (!image) return;
   try {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await createImageBitmap(image);
     const size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
-    await chooseBackground({ kind: 'image', file, size });
+    await chooseBackground({ kind: 'image', file: image, size });
   } catch {
     showMessage('That background image could not be read. Try another file.');
   }

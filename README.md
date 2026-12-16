@@ -3,8 +3,28 @@ Humanutility is a nice friendly app that lets you not have to google those utili
 
 ## Background remover
 
-Upload a PNG, JPEG or WebP (up to 50 MB), click **Remove background**, check the
-preview, and download a transparent PNG at the original width and height.
+Upload a PNG, JPEG, WebP or HEIC (up to 50 MB), click **Remove background**,
+check the preview, and download a transparent PNG at the original width and
+height.
+
+### HEIC photos
+
+iPhone photos (`.heic`, `.heif`) are converted to PNG in the browser as soon as
+they are picked, upright and at full size; everything after that works on the
+PNG and downloads keep the photo's name (`IMG_0001-no-bg.png`). A file is
+treated as HEIC by its type, or, when the browser reports none (common on
+Windows), by its `.heic`/`.heif` name or its `ftyp` brand.
+
+Safari decodes HEIC itself. Other browsers use
+[heic-to](https://github.com/hoppergee/heic-to) 1.6.7 (libheif and libde265,
+in the build compiled to plain JavaScript so it runs under the page's
+Content-Security-Policy without `'unsafe-eval'`), licensed **LGPL-3.0**. The build
+(`scripts/copy-decoder.mjs`) copies it unmodified, with its licence, to
+`/vendor/heic-to/` (about 3 MB, pinned by hash), and the page imports it from
+this site only when a HEIC photo is picked; picking a PNG, JPEG or WebP
+downloads nothing new. It is a separate file, so it can be replaced with another
+build of the same library. The photo never leaves the device. See
+[docs/decisions/0001-heic-decoder.md](docs/decisions/0001-heic-decoder.md).
 
 Background removal runs entirely in the browser: MODNet (Apache-2.0,
 [ZHKKKe/MODNet](https://github.com/ZHKKKe/MODNet)) in a Web Worker on
@@ -50,7 +70,7 @@ removed, the square uses the transparent result. **Download PNG** then saves
 
 Under **Background**, pick a colour from the palette (Midnight, Slate, Snow,
 Sand, Coral, Sunflower, Mint, Ocean, Lavender, Forest) or choose an image (PNG,
-JPEG or WebP, up to 50 MB; it is scaled to cover the canvas). The preview shows
+JPEG, WebP or HEIC, up to 50 MB; it is scaled to cover the canvas). The preview shows
 the latest result (square, cut-out or original) over that background at the
 same size, and **Download PNG** saves `<name>-bg-<colour>.png`,
 `<name>-bg-image.png`, or `<name>-square-bg-<colour>.png`. Pick **None** to go
@@ -77,7 +97,8 @@ if none is chosen):
 - `server/` – Express server that serves `dist/` and `GET /healthz`, with security headers
 - `chart/` – Helm chart (Deployment, Service, optional Ingress; probes on `/healthz`)
 - `project.toml` – buildpack settings for kpack (no Dockerfile)
-- `model-pin.json`, `scripts/` – the model's pinned hash and review date, the build's model copy, and the review reminder
+- `model-pin.json`, `scripts/` – the model's pinned hash and review date, the build's model and HEIC decoder copies, and the review reminder
+- `docs/decisions/` – decision records
 
 ## Develop
 
