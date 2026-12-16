@@ -11,7 +11,32 @@ Background removal runs entirely in the browser: MODNet (Apache-2.0,
 onnxruntime-web. Images are never uploaded, and the page contacts no other
 host: this server serves the page, the runtime and the model
 (`/models/modnet.onnx`, about 26 MB, downloaded on first use and pinned by
-hash in `scripts/copy-model.mjs`), and `/healthz`.
+hash in `model-pin.json`), and `/healthz`.
+
+### Model review date
+
+`model-pin.json` holds the model's pinned `sha256` and `reviewBy`, the date the
+pin is next due for review. The build (`scripts/copy-model.mjs`) checks only the
+hash, and a mismatch fails it. Neither the build nor the server ever reads the
+date, so the site keeps serving whatever it is; a test fails if anything under
+`server/` or `dist-server/` mentions it.
+
+`scripts/model-review-reminder.mjs` acts on the date. Once `reviewBy` is today
+or earlier, it opens one issue labelled `model-review` on the repository, naming
+the model, its hash and the date, unless an open issue already carries that
+label (or the issue's hidden `<!-- model-review sha256=… -->` marker). Otherwise
+it logs the days left. It is meant to run daily from a scheduled GitHub Actions
+workflow, `.github/workflows/model-review-reminder.yml`, that has
+`permissions: issues: write` and uses the workflow's own `GITHUB_TOKEN`. To run
+it by hand, use the workflow's **Run workflow** button, or:
+
+```sh
+GITHUB_TOKEN=… GITHUB_REPOSITORY=save-the-world-org/humanutility node scripts/model-review-reminder.mjs
+```
+
+To stop the reminders, review the model and move `reviewBy` forward (and update
+`sha256` if the weights change) in a pull request. Closing the reminder without
+moving the date lets the next daily run open a new one.
 
 ## Make square
 
@@ -52,6 +77,7 @@ if none is chosen):
 - `server/` – Express server that serves `dist/` and `GET /healthz`, with security headers
 - `chart/` – Helm chart (Deployment, Service, optional Ingress; probes on `/healthz`)
 - `project.toml` – buildpack settings for kpack (no Dockerfile)
+- `model-pin.json`, `scripts/` – the model's pinned hash and review date, the build's model copy, and the review reminder
 
 ## Develop
 
@@ -61,7 +87,7 @@ Requires Node 22.
 npm ci
 npm run dev        # Vite dev server
 npm run lint       # type-check front end and server
-npm test           # Vitest unit tests (validation, image helpers, server)
+npm test           # Vitest unit tests (validation, image helpers, server, scripts)
 npm run build      # builds dist/ and dist-server/
 npm start          # serves the build on $PORT (default 8080)
 npm run verify     # lint, test, build and helm lint
