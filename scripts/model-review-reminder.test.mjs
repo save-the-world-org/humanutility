@@ -69,6 +69,19 @@ describe('model review reminder', () => {
     expect(gh.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
+  it('finds an open reminder on a later page of open issues', async () => {
+    const calls = [];
+    const filler = Array.from({ length: 100 }, (_, n) => ({ number: n + 100, labels: [], body: '' }));
+    const fetch = async (url, init = {}) => {
+      calls.push({ url: String(url), method: init.method ?? 'GET' });
+      return Response.json(String(url).includes('page=2') ? [{ number: 7, labels: [{ name: 'model-review' }] }] : filler);
+    };
+    const logs = [];
+    await run(fetch, '2026-12-12', logs);
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+    expect(logs).toEqual(['model review was due 2026-12-11: reminder already open (#7)']);
+  });
+
   it('fails on a GitHub API error without putting the token in the message', async () => {
     const gh = fakeGitHub([], { status: 403 });
     const err = await run(gh.fetch, '2026-12-12').catch((e) => e);
