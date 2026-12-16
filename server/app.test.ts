@@ -1,6 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
@@ -91,5 +92,26 @@ describe('server with the clock far ahead', () => {
   it.each(['/healthz', '/', '/app.js', '/missing.js'])('never answers 503 at %s', async (path) => {
     const res = await request(app).get(path);
     expect(res.status).not.toBe(503);
+  });
+});
+
+// The model's review date is data for the scheduled reminder alone. The needles
+// are built here so this file does not match itself.
+describe('server and the model review date', () => {
+  const needles = ['review' + 'By', 'model' + '-pin'];
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+  function files(dir: string): string[] {
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
+    );
+  }
+
+  it.each(['server', 'dist-server'])('nothing under %s reads the review date or its file', (dir) => {
+    for (const file of files(join(root, dir))) {
+      const text = readFileSync(file, 'utf8');
+      for (const needle of needles) expect(text, `${file} mentions ${needle}`).not.toContain(needle);
+    }
   });
 });

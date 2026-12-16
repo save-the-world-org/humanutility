@@ -9,11 +9,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // MODNet (Apache-2.0, github.com/ZHKKKe/MODNet), the unmodified ONNX export
 // published as huggingface.co/Xenova/modnet onnx/model.onnx, as packaged in
-// @dloizides/background-removal (MIT). The hash pins the exact weights served.
+// @dloizides/background-removal (MIT). The hash in model-pin.json pins the
+// exact weights served. The build reads only the hash: the review date beside
+// it is for the scheduled reminder, so a lapsed date never blocks a build.
+const { sha256 } = JSON.parse(readFileSync(join(root, 'model-pin.json'), 'utf8'));
 const MODEL = {
   from: join(root, 'node_modules/@dloizides/background-removal/models/modnet.onnx'),
   to: join(root, 'public/models/modnet.onnx'),
-  sha256: '07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9',
+  sha256,
 };
 
 const digest = createHash('sha256').update(readFileSync(MODEL.from)).digest('hex');
