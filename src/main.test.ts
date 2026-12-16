@@ -11,6 +11,8 @@ interface Fake {
   width: number;
   height: number;
   pixels?: Uint8ClampedArray;
+  /** A HEIC photo: only a browser with native HEIC support (or the decoder) reads it. */
+  heic?: boolean;
 }
 const html = readFileSync('index.html', 'utf8');
 let putData: Uint8ClampedArray | undefined;
@@ -19,13 +21,26 @@ let fills: { style: string; args: number[]; canvas: { width: number; height: num
 let resultSize: { width: number; height: number } | undefined;
 let encodeFails = false;
 let decodeFails = false;
+let nativeHeic = false;
 let counter = 0;
+const heicTo = vi.fn();
 
-function fileOf(name: string, type: string, size: number, dims = { width: 2, height: 1 }): File {
-  const f = new File([new Uint8Array(Math.min(size, 8))], name, { type });
+function fileOf(name: string, type: string, size: number, dims = { width: 2, height: 1 }, heic = false): File {
+  const bytes = heic ? new TextEncoder().encode('\0\0\0\x18ftypheic') : new Uint8Array(Math.min(size, 8));
+  const f = new File([bytes], name, { type });
   Object.defineProperty(f, 'size', { value: size });
-  Object.assign(f, { fake: { ...dims, pixels: new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255]) } });
+  Object.assign(f, { fake: { ...dims, heic, pixels: new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255]) } });
   return f;
+}
+
+const heicOf = (name: string, type = 'image/heic', dims = { width: 2, height: 1 }) => fileOf(name, type, 1000, dims, true);
+
+/** What a fake encoded PNG says it is, for blobs made by code under test from canvas.toBlob. */
+async function encodedFake(b: Blob): Promise<Fake | undefined> {
+  const m = /^png (\d+)x(\d+)$/.exec(await b.text());
+  if (!m) return undefined;
+  const [width, height] = [Number(m[1]), Number(m[2])];
+  return { width, height, pixels: new Uint8ClampedArray(width * height * 4).fill(128) };
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,10 +62,14 @@ beforeEach(async () => {
   resultSize = undefined;
   encodeFails = false;
   decodeFails = false;
+  nativeHeic = false;
+  heicTo.mockReset();
+  heicTo.mockImplementation(async ({ blob }: { blob: Blob & { fake?: Fake } }) => ({ ...blob.fake, from: 'decoder', close() {} }));
   document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script'));
   vi.stubGlobal('createImageBitmap', async (b: Blob & { fake?: Fake }) => {
     if (decodeFails) throw new Error('bad image');
-    const f = b.fake ?? { width: 0, height: 0 };
+    if (b.fake?.heic && !nativeHeic) throw new DOMException('unsupported', 'InvalidStateError');
+    const f = b.fake ?? (await encodedFake(b)) ?? { width: 0, height: 0 };
     return { width: f.width, height: f.height, pixels: f.pixels, source: b, close() {} };
   });
   vi.stubGlobal(
@@ -83,12 +102,16 @@ beforeEach(async () => {
   } as never;
   HTMLCanvasElement.prototype.toBlob = function (this: HTMLCanvasElement, cb: BlobCallback) {
     if (encodeFails) return cb(null);
-    const blob = new Blob(['png'], { type: 'image/png' });
+    const blob = new Blob([`png ${this.width}x${this.height}`], { type: 'image/png' });
     Object.assign(blob, { fake: { ...(resultSize ?? { width: this.width, height: this.height }) } });
     cb(blob);
   };
   await import('./main');
+  const { decoder } = await import('./heic');
+  vi.spyOn(decoder, 'load').mockResolvedValue({ heicTo } as never);
 });
+
+const decoderLoads = async () => vi.mocked((await import('./heic')).decoder.load).mock.calls.length;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -514,5 +537,118 @@ describe('marketing pack', () => {
     $('pack').click();
     await vi.waitFor(() => expect($('message').textContent).toMatch(/could not make the marketing pack/i));
     expect($('pack').hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('HEIC photos', () => {
+  const clicked: HTMLAnchorElement[] = [];
+  function captureDownloads() {
+    clicked.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+  }
+  const shown = () => vi.waitFor(() => expect($('original-figure').hidden).toBe(false));
+
+  it('shows an iPhone photo upright at its size via the decoder where the browser cannot read HEIC', async () => {
+    const photo = heicOf('IMG_0001.HEIC', 'image/heic', { width: 3024, height: 4032 });
+    await pick(photo);
+    await shown();
+    expect($('original-caption').textContent).toBe('Original · 3024 × 4032');
+    expect($('remove').hasAttribute('disabled')).toBe(false);
+    expect($('message').hidden).toBe(true);
+    expect(heicTo).toHaveBeenCalledWith({ blob: photo, type: 'bitmap' });
+    expect(await decoderLoads()).toBe(1);
+    expect($('status').textContent).toBe('');
+  });
+
+  it('says it is converting while the photo decodes', async () => {
+    let finish!: () => void;
+    heicTo.mockImplementation(({ blob }) => new Promise((r) => (finish = () => r({ ...blob.fake, close() {} }))));
+    await pick(heicOf('IMG_0002.heic'));
+    await vi.waitFor(() => expect($('status').textContent).toBe('Converting HEIC photo…'));
+    expect($('remove').hasAttribute('disabled')).toBe(true);
+    finish();
+    await shown();
+    expect($('status').textContent).toBe('');
+  });
+
+  it("uses the browser's own HEIC support (Safari) and then loads no decoder", async () => {
+    nativeHeic = true;
+    await pick(heicOf('IMG_0003.HEIC', 'image/heif', { width: 4032, height: 3024 }));
+    await shown();
+    expect($('original-caption').textContent).toContain('4032 × 3024');
+    expect(await decoderLoads()).toBe(0);
+  });
+
+  it.each([
+    ['a PNG', () => fileOf('a.png', 'image/png', 1000)],
+    ['a JPEG', () => fileOf('a.jpg', 'image/jpeg', 1000)],
+    ['a WebP', () => fileOf('a.webp', 'image/webp', 1000)],
+  ])('downloads no decoder for %s', async (_n, file) => {
+    await pick(file());
+    await shown();
+    expect(await decoderLoads()).toBe(0);
+  });
+
+  it.each([
+    ['an empty type and a .heic name', () => heicOf('IMG_0004.heic', '')],
+    ['application/octet-stream and a .HEIF name', () => heicOf('IMG_0004.HEIF', 'application/octet-stream')],
+    ['application/octet-stream and HEIC bytes only', () => heicOf('IMG_0004', 'application/octet-stream')],
+  ])('recognises a HEIC with %s', async (_n, file) => {
+    await pick(file());
+    await shown();
+    expect($('remove').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('reports a fake .heic that cannot be decoded and starts no processing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    heicTo.mockRejectedValue('HEIF image not found');
+    await pick(fileOf('renamed.heic', '', 1000, undefined, true));
+    await vi.waitFor(() => expect($('message').textContent).toMatch(/could not be read/));
+    expect($('original-figure').hidden).toBe(true);
+    expect($('remove').hasAttribute('disabled')).toBe(true);
+    expect($('status').textContent).toBe('');
+    expect(removeBackground).not.toHaveBeenCalled();
+  });
+
+  it('applies the 50 MB limit to HEIC', async () => {
+    await pick(fileOf('big.heic', 'image/heic', 50 * 1024 * 1024 + 1, undefined, true));
+    expect($('message').textContent).toMatch(/larger than 50 MB/);
+    expect(await decoderLoads()).toBe(0);
+  });
+
+  it('removes the background, squares and packs a HEIC photo as PNGs named from the original', async () => {
+    removeBackground.mockResolvedValue({ png: cutoutWithAlpha([0, 255]), width: 2, height: 1 });
+    await pick(heicOf('IMG_0001.HEIC'));
+    await shown();
+    $('remove').click();
+    await vi.waitFor(() => expect($('result-figure').hidden).toBe(false));
+    expect(removeBackground.mock.calls[0][0].type).toBe('image/png'); // the model gets the PNG
+    expect($('result-caption').textContent).toContain('2 × 1 · transparent PNG');
+    captureDownloads();
+    $('download').click();
+    expect(clicked[0].download).toBe('IMG_0001-no-bg.png');
+    $('square').click();
+    await vi.waitFor(() => expect($('square-figure').hidden).toBe(false));
+    $('download').click();
+    expect(clicked[1].download).toBe('IMG_0001-square.png');
+    $('pack').click();
+    await vi.waitFor(() => expect(clicked).toHaveLength(3));
+    expect(clicked[2].download).toBe('IMG_0001-marketing-pack.zip');
+  });
+
+  it('accepts a HEIC background image and scales it to cover the canvas like a PNG', async () => {
+    await pick(fileOf('logo.png', 'image/png', 1000, { width: 200, height: 200 }));
+    const input = $<HTMLInputElement>('bg-file');
+    const bg = heicOf('beach.heif', 'image/heif', { width: 400, height: 100 });
+    Object.defineProperty(input, 'files', { value: [bg], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect($('composite-figure').hidden).toBe(false));
+    const onCanvas = draws.filter((d) => d.canvas.width === 200 && d.canvas.height === 200);
+    expect(onCanvas.at(-2)).toMatchObject({ args: [-300, 0, 800, 200] });
+    expect((onCanvas.at(-2)!.source as File).type).toBe('image/png');
+    expect($('composite-caption').textContent).toBe('With background · 200 × 200 · your image');
+    expect($('message').hidden).toBe(true);
   });
 });
